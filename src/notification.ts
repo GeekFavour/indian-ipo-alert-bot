@@ -67,7 +67,7 @@ export function formatAlertMessageText(
     'Status: QIB THRESHOLD CROSSED',
     `Data Source: ${payload.dataSource}`,
     `Data Retrieved: ${retrievedIst}`,
-    'Please review the IPO details before making an investment decision.',
+    'Automated threshold notification from IPO Monitor India.',
   ].join('\n');
 }
 

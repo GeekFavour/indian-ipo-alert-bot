@@ -182,17 +182,18 @@ export class AlertDatabase {
   async insertSubscriptionSnapshot(
     metrics: SubscriptionMetrics,
     createdAtIso: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     if (metrics.qibMultiple === null) {
       throw new Error('Cannot store subscription snapshot without valid QIB multiple');
     }
 
-    await this.db
+    const result = await this.db
       .prepare(
         `INSERT INTO subscription_snapshots (
           ipo_id, qib_subscription, nii_subscription, retail_subscription,
           overall_subscription, data_source, retrieved_at, created_at
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+        ON CONFLICT(ipo_id, retrieved_at) DO NOTHING`,
       )
       .bind(
         metrics.ipoId,
@@ -205,6 +206,8 @@ export class AlertDatabase {
         createdAtIso,
       )
       .run();
+
+    return Number(result.meta?.changes ?? 0) > 0;
   }
 
   /**

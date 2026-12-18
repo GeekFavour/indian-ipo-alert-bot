@@ -23,6 +23,8 @@ export interface SubscriptionMetrics {
   overallMultiple: number | null;
   basis: 'exact' | 'lower_bound' | 'bids_only';
   subscriptionPending: boolean;
+  bseExchangeOnly?: boolean;
+  consistencyError?: string | null;
   dataSource: string;
   retrievedAt: string;
 }
@@ -165,19 +167,56 @@ export function isValidIpoSlug(value: string): boolean {
   return SLUG_RE.test(value);
 }
 
+const NON_EQUITY_TRUST_RE =
+  /\b(invit|reit)\b|infrastructure\s+investment\s+trust|real\s+estate\s+investment\s+trust/i;
+
+export function isNonEquityTrustIssue(ipo: {
+  ipoId: string;
+  companyName: string;
+}): boolean {
+  return (
+    NON_EQUITY_TRUST_RE.test(ipo.companyName) ||
+    NON_EQUITY_TRUST_RE.test(ipo.ipoId.replace(/-/g, ' '))
+  );
+}
+
 /**
  * Validates and normalizes a response from ipos.markets `/api/v1/subscription`.
- * Throws on structurally invalid payloads or unparseable timestamps so callers fail safely.
+ * Throws on structurally invalid payloads, mismatched IPO identity, or unparseable timestamps.
  */
 export function parseIposMarketsSubscription(
   raw: unknown,
-  fallbackIpoId: string,
+  expectedIpo: string | Pick<IpoCatalogItem, 'ipoId' | 'symbol'>,
 ): SubscriptionMetrics {
   if (!isRecord(raw)) {
     throw new Error('Subscription payload is not a JSON object');
   }
 
-  const ipoId = asNonEmptyString(raw.slug) ?? fallbackIpoId;
+  const fallbackIpoId =
+    typeof expectedIpo === 'string' ? expectedIpo : expectedIpo.ipoId;
+  const expectedSymbol =
+    typeof expectedIpo === 'string' ? null : expectedIpo.symbol;
+
+  const returnedSlug = asNonEmptyString(raw.slug);
+  const returnedSymbol = asNonEmptyString(raw.symbol);
+
+  if (typeof expectedIpo !== 'string') {
+    const slugMatches =
+      returnedSlug !== null &&
+      returnedSlug.toLowerCase() === expectedIpo.ipoId.toLowerCase();
+    const symbolMatches =
+      expectedSymbol !== null &&
+      returnedSymbol !== null &&
+      returnedSymbol.toLowerCase() === expectedSymbol.toLowerCase();
+
+    if (!slugMatches && !symbolMatches) {
+      throw new Error(
+        `Mismatched IPO identity in subscription payload (expected ${expectedIpo.ipoId}, got slug=${returnedSlug ?? 'null'}, symbol=${returnedSymbol ?? 'null'})`,
+      );
+    }
+  }
+
+  const ipoId = returnedSlug ?? fallbackIpoId;
   const companyName = asNonEmptyString(raw.name);
   const retrievedAt = asNonEmptyString(raw.as_of);
 
@@ -201,7 +240,7 @@ export function parseIposMarketsSubscription(
   const riiCat = isRecord(categories.RII) ? categories.RII : null;
 
   // Never substitute overall multiple for QIB multiple.
-  const qibMultiple = qibCat ? asNullableFiniteNonNegativeNumber(qibCat.times) : null;
+  let qibMultiple = qibCat ? asNullableFiniteNonNegativeNumber(qibCat.times) : null;
   const niiMultiple = niiCat ? asNullableFiniteNonNegativeNumber(niiCat.times) : null;
   const retailMultiple = riiCat ? asNullableFiniteNonNegativeNumber(riiCat.times) : null;
   const overallMultiple =
@@ -209,11 +248,34 @@ export function parseIposMarketsSubscription(
       ? asNullableFiniteNonNegativeNumber(raw.total_times)
       : asNullableFiniteNonNegativeNumber(raw.lower_bound_times);
 
+  // QIB bid / offered / total_bid consistency checks.
+  let consistencyError: string | null = null;
+  if (qibCat && qibMultiple !== null) {
+    const qibBid = asNullableFiniteNonNegativeNumber(qibCat.bid);
+    const qibOffered = asNullableFiniteNonNegativeNumber(qibCat.offered);
+    const totalBid = asNullableFiniteNonNegativeNumber(raw.total_bid);
+
+    if (qibBid !== null && qibBid === 0 && qibMultiple > 0) {
+      consistencyError = 'QIB bid is 0 while QIB multiple > 0';
+      qibMultiple = null;
+    } else if (qibBid !== null && totalBid !== null && qibBid > totalBid * 1.01) {
+      consistencyError = 'QIB bid exceeds total_bid';
+      qibMultiple = null;
+    } else if (qibBid !== null && qibOffered !== null && qibOffered > 0) {
+      const expectedRatio = qibBid / qibOffered;
+      const tolerance = Math.max(0.5, expectedRatio * 0.05);
+      if (Math.abs(expectedRatio - qibMultiple) > tolerance) {
+        consistencyError = `QIB times (${qibMultiple}) diverges from bid/offered (${expectedRatio.toFixed(2)})`;
+        qibMultiple = null;
+      }
+    }
+  }
+
   const sourceTag = asNonEmptyString(raw.source) ?? 'nse_bse';
 
   return {
     ipoId,
-    symbol: asNonEmptyString(raw.symbol),
+    symbol: returnedSymbol,
     companyName,
     issueCategory: normalizeIssueCategory(raw.board),
     qibMultiple,
@@ -222,6 +284,8 @@ export function parseIposMarketsSubscription(
     overallMultiple,
     basis,
     subscriptionPending: raw.subscription_pending === true,
+    bseExchangeOnly: raw.bse_exchange_only === true,
+    consistencyError,
     dataSource: `ipos.markets (${sourceTag})`,
     retrievedAt,
   };

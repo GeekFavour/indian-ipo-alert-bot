@@ -1,6 +1,7 @@
 import {
   IpoCatalogItem,
   SubscriptionMetrics,
+  isNonEquityTrustIssue,
   parseStrictIsoTimestampMs,
 } from './validation.js';
 
@@ -111,6 +112,7 @@ export function isMainboardIpoClosingToday(
 ): boolean {
   if (ipo.issueCategory !== 'mainboard') return false;
   if (ipo.offerType !== 'ipo') return false;
+  if (isNonEquityTrustIssue(ipo)) return false;
   return ipo.closingDate === todayIst;
 }
 
@@ -122,7 +124,7 @@ export function filterMainboardIposClosingToday(
 }
 
 /**
- * Identifies currently active (open and not past closing date) Mainboard IPOs.
+ * Identifies currently active (open and not past closing date) Mainboard equity IPOs.
  */
 export function isActiveMainboardIpo(
   ipo: IpoCatalogItem,
@@ -130,6 +132,7 @@ export function isActiveMainboardIpo(
 ): boolean {
   if (ipo.issueCategory !== 'mainboard') return false;
   if (ipo.offerType !== 'ipo') return false;
+  if (isNonEquityTrustIssue(ipo)) return false;
   if (ipo.stage === 'closed' || ipo.stage === 'listed' || ipo.stage === 'post_listing') {
     return false;
   }
@@ -194,6 +197,20 @@ export function evaluateQibAlertEligibility(
     return {
       shouldAlert: false,
       reason: `Subscription book is marked pending for ${ipo.ipoId}`,
+    };
+  }
+
+  if (metrics.bseExchangeOnly) {
+    return {
+      shouldAlert: false,
+      reason: `Subscription payload is BSE-exchange only (consolidated book unavailable) for ${ipo.ipoId}`,
+    };
+  }
+
+  if (metrics.consistencyError) {
+    return {
+      shouldAlert: false,
+      reason: `Inconsistent subscription figures for ${ipo.ipoId}: ${metrics.consistencyError}`,
     };
   }
 

@@ -272,19 +272,29 @@
         const cy = yFor(p.qibMultiple).toFixed(1);
         const fill = p.qibMultiple >= threshold ? '#047857' : '#1d4ed8';
         return `<g>
-          <circle cx="${cx}" cy="${cy}" r="4.5" fill="${fill}" stroke="#ffffff" stroke-width="1.5" />
+          <circle cx="${cx}" cy="${cy}" r="4.5" fill="${fill}" stroke="#ffffff" stroke-width="1.5">
+            <title>${escapeHtml(p.retrievedAtIst)}: ${escapeHtml(formatMultiple(p.qibMultiple))} QIB</title>
+          </circle>
           <text x="${cx}" y="${(yFor(p.qibMultiple) - 9).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="600" fill="${fill}">${escapeHtml(formatMultiple(p.qibMultiple))}</text>
         </g>`;
       })
       .join('');
 
+    const formatShortIstAxis = (istStr) => {
+      const m = /^(\d{1,2}\s+[A-Za-z]{3})\s+\d{4},\s+(\d{1,2}:\d{2}):\d{2}\s*(am|pm)/i.exec(
+        String(istStr || '').trim(),
+      );
+      if (m) return `${m[1]} ${m[2]} ${m[3].toLowerCase()}`;
+      return String(istStr || '').slice(0, 16);
+    };
+
     const xLabels = points
       .map((p, i) => {
         const x = xFor(i).toFixed(1);
-        const shortLabel = p.retrievedAtIst.replace(/,\s*/, ' ');
+        const shortLabel = formatShortIstAxis(p.retrievedAtIst);
         const show = points.length <= 6 || i === 0 || i === points.length - 1 || i % 2 === 0;
         if (!show) return '';
-        return `<text x="${x}" y="${height - 10}" text-anchor="middle" font-size="10" fill="#64748b">${escapeHtml(shortLabel.slice(0, 18))}</text>`;
+        return `<text x="${x}" y="${height - 10}" text-anchor="middle" font-size="10" fill="#64748b">${escapeHtml(shortLabel)}</text>`;
       })
       .join('');
 

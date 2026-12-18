@@ -115,9 +115,18 @@ export async function runIpoAlertCycle(
           config.maxDataAgeMinutes,
         );
 
-        if (metrics.qibMultiple !== null && fresh && !metrics.subscriptionPending) {
-          await db.insertSubscriptionSnapshot(metrics, nowIso);
-          activeSnapshotsRecorded += 1;
+        if (
+          metrics.issueCategory === 'mainboard' &&
+          metrics.qibMultiple !== null &&
+          fresh &&
+          !metrics.subscriptionPending &&
+          !metrics.bseExchangeOnly &&
+          !metrics.consistencyError
+        ) {
+          const inserted = await db.insertSubscriptionSnapshot(metrics, nowIso);
+          if (inserted) {
+            activeSnapshotsRecorded += 1;
+          }
         }
 
         const decision = evaluateQibAlertEligibility(ipo, metrics, {
@@ -135,7 +144,14 @@ export async function runIpoAlertCycle(
               reason: decision.reason,
             }),
           );
-          if (!fresh || metrics.qibMultiple === null) {
+          if (
+            !fresh ||
+            metrics.qibMultiple === null ||
+            metrics.subscriptionPending ||
+            metrics.bseExchangeOnly ||
+            Boolean(metrics.consistencyError) ||
+            metrics.issueCategory !== 'mainboard'
+          ) {
             errors.push(`${ipo.ipoId}: ${decision.reason}`);
           }
           continue;
@@ -210,10 +226,14 @@ export async function runIpoAlertCycle(
           metrics.issueCategory === 'mainboard' &&
           metrics.qibMultiple !== null &&
           fresh &&
-          !metrics.subscriptionPending
+          !metrics.subscriptionPending &&
+          !metrics.bseExchangeOnly &&
+          !metrics.consistencyError
         ) {
-          await db.insertSubscriptionSnapshot(metrics, nowIso);
-          activeSnapshotsRecorded += 1;
+          const inserted = await db.insertSubscriptionSnapshot(metrics, nowIso);
+          if (inserted) {
+            activeSnapshotsRecorded += 1;
+          }
         }
       } catch (activeErr) {
         console.log(

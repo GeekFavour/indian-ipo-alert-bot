@@ -66,9 +66,9 @@ To change the schedule, update `triggers.crons` in `wrangler.jsonc` (in UTC) and
 
 Migrations live in `migrations/`:
 
-- `0001_initial_schema.sql` & `0002_dashboard_fields.sql`:
+- `0001_initial_schema.sql`, `0002_dashboard_fields.sql`, and `0003_snapshot_dedup.sql`:
   - `ipos`: `ipo_id` (PK), `symbol`, `company_name`, `issue_category`, `opening_date`, `closing_date`, `last_updated`, `price_band`, `issue_status`.
-  - `subscription_snapshots`: `id` (PK), `ipo_id` (FK), `qib_subscription`, `nii_subscription`, `retail_subscription`, `overall_subscription`, `data_source`, `retrieved_at`, `created_at`.
+  - `subscription_snapshots`: `id` (PK), `ipo_id` (FK), `qib_subscription`, `nii_subscription`, `retail_subscription`, `overall_subscription`, `data_source`, `retrieved_at`, `created_at`, `UNIQUE(ipo_id, retrieved_at)`.
   - `notifications`: `id` (PK), `ipo_id` (FK), `threshold`, `notification_status` (`PENDING` | `SENT` | `DRY_RUN` | `FAILED`), `sent_at`, `whatsapp_message_id`, `error_message`, `UNIQUE(ipo_id, threshold)` for atomic database-backed idempotency.
   - `execution_logs`: `execution_id` (PK), `execution_timestamp`, `execution_type` (`1PM_IST` | `3PM_IST` | `MANUAL` | `OTHER_CRON`), `ipos_evaluated`, `alerts_sent`, `execution_status`, `error_details`.
 
@@ -80,8 +80,8 @@ Migrations live in `migrations/`:
 npm install
 npm run typecheck
 npm test
+npm run build
 npm run db:migrate:local
-npx wrangler deploy --dry-run
 ```
 
 Start a local dev Worker with local D1:

@@ -40,6 +40,6 @@ export class IposMarketsSubscriptionProvider implements SubscriptionDataProvider
       timeoutMs: this.timeoutMs,
     });
 
-    return parseIposMarketsSubscription(payload, ipo.ipoId);
+    return parseIposMarketsSubscription(payload, ipo);
   }
 }
