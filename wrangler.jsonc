@@ -1,0 +1,33 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "indian-ipo-alert-bot",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": {
+    "enabled": false
+  },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/health", "/admin/*"]
+  },
+  "triggers": {
+    "crons": ["30 7,9 * * *"]
+  },
+  "vars": {
+    "QIB_THRESHOLD": "100",
+    "MAX_DATA_AGE_MINUTES": "30",
+    "TIMEZONE": "Asia/Kolkata",
+    "WHATSAPP_DRY_RUN": "true",
+    "WHATSAPP_API_VERSION": "v21.0"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "indian-ipo-alert-db",
+      "database_id": "40697751-ed5f-4d11-afb7-e4d2dd5ff593",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

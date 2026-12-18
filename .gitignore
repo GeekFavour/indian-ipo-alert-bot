@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Environment & Secrets
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
+
+# Cloudflare / Wrangler state
+.wrangler/
+wrangler.local.jsonc
+
+# Build & test artifacts
+dist/
+coverage/
+.vitest/
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db

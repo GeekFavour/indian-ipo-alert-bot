@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>IPO Monitor India — Mainboard QIB Tracker</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-block">
+        <div class="brand-title-row">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <h1>IPO Monitor India</h1>
+          <span class="badge badge-neutral">Mainboard Only</span>
+        </div>
+        <p class="subtitle">
+          Automated Indian Mainboard IPO QIB (&ge; 100x) Monitoring &middot; Scheduled 1:00 PM &amp; 3:00 PM IST
+        </p>
+      </div>
+
+      <div class="controls-bar" aria-label="Dashboard controls">
+        <div class="control-pills">
+          <span class="pill" id="ctrlThreshold">Threshold: 100x QIB</span>
+          <span class="pill" id="ctrlNextRun">Next Run: Loading...</span>
+          <span class="pill" id="ctrlWhatsapp">WhatsApp: Loading...</span>
+        </div>
+        <button type="button" class="btn-refresh" id="refreshBtn">
+          Refresh View
+        </button>
+      </div>
+    </header>
+
+    <div class="freshness-banner" id="freshnessBanner" role="status">
+      <span class="freshness-text" id="freshnessText">
+        Loading latest persisted data from database...
+      </span>
+      <span class="freshness-note">
+        Snapshots are captured twice daily (1:00 PM &amp; 3:00 PM IST) and are not guaranteed real-time. Refresh reads stored D1 snapshots only.
+      </span>
+    </div>
+
+    <div class="error-banner hidden" id="errorBanner" role="alert"></div>
+
+    <!-- Section A: Summary -->
+    <section class="summary-grid" aria-label="Summary metrics">
+      <article class="kpi-card">
+        <div class="kpi-label">Active Mainboard IPOs</div>
+        <div class="kpi-value" id="kpiActive">—</div>
+        <div class="kpi-sub">Open issues (SME excluded)</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Closing Today (IST)</div>
+        <div class="kpi-value" id="kpiClosingToday">—</div>
+        <div class="kpi-sub" id="kpiTodayDate">—</div>
+      </article>
+      <article class="kpi-card" id="kpiCrossedCard">
+        <div class="kpi-label">QIB &ge; 100x Today</div>
+        <div class="kpi-value" id="kpiCrossed">—</div>
+        <div class="kpi-sub">Alert threshold crossed</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Last Data Retrieval</div>
+        <div class="kpi-value kpi-value-sm" id="kpiLastRetrieval">—</div>
+        <div class="kpi-sub">Source snapshot timestamp (IST)</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Last Successful Run</div>
+        <div class="kpi-value kpi-value-sm" id="kpiLastExec">—</div>
+        <div class="kpi-sub" id="kpiLastExecType">—</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">System Status</div>
+        <div class="kpi-value kpi-value-sm" id="kpiSystemStatus">—</div>
+        <div class="kpi-sub">Cron 30 7,9 * * * (UTC)</div>
+      </article>
+    </section>
+
+    <!-- Single-page navigation tabs -->
+    <nav class="tabs" role="tablist" aria-label="Dashboard views">
+      <button type="button" class="tab active" role="tab" aria-selected="true" data-tab="today">
+        Today
+      </button>
+      <button type="button" class="tab" role="tab" aria-selected="false" data-tab="active">
+        Active IPOs
+      </button>
+      <button type="button" class="tab" role="tab" aria-selected="false" data-tab="history">
+        Last 7 Days
+      </button>
+      <button type="button" class="tab" role="tab" aria-selected="false" data-tab="executions">
+        Execution History
+      </button>
+    </nav>
+
+    <main class="tab-panels">
+      <!-- Section B: Today's Closing IPOs -->
+      <section class="panel active" id="panel-today" role="tabpanel">
+        <div class="panel-header">
+          <div>
+            <h2>Today's Closing Mainboard IPOs</h2>
+            <p class="panel-desc">Mainboard issues closing today in Asia/Kolkata evaluated against the 100x QIB alert threshold.</p>
+          </div>
+          <span class="count-badge" id="todayCountBadge">0 issues</span>
+        </div>
+        <div id="todayContainer" class="table-container">
+          <div class="state-box">Loading today's closing IPOs...</div>
+        </div>
+      </section>
+
+      <!-- Section C: Active IPOs -->
+      <section class="panel hidden" id="panel-active" role="tabpanel">
+        <div class="panel-header">
+          <div>
+            <h2>Currently Active Mainboard IPOs</h2>
+            <p class="panel-desc">All open Mainboard IPOs with latest persisted category-wise subscription snapshots.</p>
+          </div>
+          <div class="sort-controls">
+            <label for="activeSortBy">Sort by</label>
+            <select id="activeSortBy">
+              <option value="closingDate">Closing Date</option>
+              <option value="qibMultiple">QIB Subscription</option>
+              <option value="overallMultiple">Overall Subscription</option>
+              <option value="companyName">Company Name</option>
+            </select>
+            <button type="button" class="btn-sort-dir" id="activeSortDir" title="Toggle sort order">
+              Asc
+            </button>
+          </div>
+        </div>
+        <div id="activeContainer" class="table-container">
+          <div class="state-box">Loading active Mainboard IPOs...</div>
+        </div>
+      </section>
+
+      <!-- Section D: Historical Data: Last 7 Days -->
+      <section class="panel hidden" id="panel-history" role="tabpanel">
+        <div class="panel-header">
+          <div>
+            <h2>Last 7 Days — QIB Subscription Progression</h2>
+            <p class="panel-desc">Persisted D1 subscription snapshots over the last 7 calendar days (actual captured points only).</p>
+          </div>
+          <div class="history-controls">
+            <label for="historyIpoSelect">Select IPO</label>
+            <select id="historyIpoSelect">
+              <option value="">Loading IPOs...</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="chart-card" id="historyChartCard">
+          <div class="state-box">Loading historical chart...</div>
+        </div>
+
+        <div id="historyTableContainer" class="table-container">
+          <div class="state-box">Loading historical snapshots...</div>
+        </div>
+      </section>
+
+      <!-- Section E: Execution History -->
+      <section class="panel hidden" id="panel-executions" role="tabpanel">
+        <div class="panel-header">
+          <div>
+            <h2>Execution History (Last 10 Runs)</h2>
+            <p class="panel-desc">Scheduled 1:00 PM &amp; 3:00 PM IST execution outcomes stored in D1.</p>
+          </div>
+          <span class="count-badge" id="execCountBadge">0 runs</span>
+        </div>
+        <div id="executionsContainer" class="table-container">
+          <div class="state-box">Loading execution history...</div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>IPO Monitor India &middot; Powered by Cloudflare Workers &amp; D1 &middot; Primary data: ipos.markets (NSE/BSE consolidated)</span>
+      <span>Read-only public view &middot; Times shown in IST (Asia/Kolkata)</span>
+    </footer>
+  </div>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>
