@@ -102,7 +102,7 @@ Non-secret configuration (`wrangler.jsonc` `vars`):
 | `MAX_DATA_AGE_MINUTES` | `"30"` | Maximum allowed age of upstream `as_of` timestamp |
 | `TIMEZONE` | `"Asia/Kolkata"` | Target timezone for IPO closing-date checks & display |
 | `WHATSAPP_DRY_RUN` | `"true"` | Set `"false"` only after WhatsApp credentials & template are verified |
-| `WHATSAPP_API_VERSION` | `"v21.0"` | Meta Graph API version |
+| `WHATSAPP_API_VERSION` | `"v25.0"` | Meta Graph API version |
 
 Worker Secrets (configured exclusively via `npx wrangler secret put <NAME>`, never committed to Git or `wrangler.jsonc`):
 
@@ -135,7 +135,7 @@ To adjust the QIB threshold later, update `QIB_THRESHOLD` in `wrangler.jsonc` an
 1. Create a Meta App with **WhatsApp** product enabled in [Meta for Developers](https://developers.facebook.com/).
 2. Register a **dedicated WhatsApp Business sender phone number** (do not use personal WhatsApp Web automation).
 3. Obtain explicit **recipient opt-in** for your personal WhatsApp number.
-4. Create and get approval for a **Utility** template (e.g., `ipo_qib_alert`, language `en`) with 9 body variables matching `src/notification.ts`:
+4. Create and get approval for a **Utility** template named `indian_ipo_qib_alert` (language `en`) with 9 body variables matching `src/notification.ts`:
    `{{1}}` Company, `{{2}}` Closing Date, `{{3}}` QIB Multiple, `{{4}}` NII Multiple, `{{5}}` Retail Multiple, `{{6}}` Overall Multiple, `{{7}}` Threshold (`100x`), `{{8}}` Data Source, `{{9}}` Retrieved Timestamp (IST).
 5. Set secrets via `npx wrangler secret put ...`, change `WHATSAPP_DRY_RUN` to `"false"` in `wrangler.jsonc`, and redeploy.
 

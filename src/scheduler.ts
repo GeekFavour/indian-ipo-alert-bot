@@ -175,6 +175,15 @@ export async function runIpoAlertCycle(
           continue;
         }
 
+        console.log(
+          JSON.stringify({
+            event: 'whatsapp_queued',
+            ipoId: ipo.ipoId,
+            slotId,
+            threshold: config.qibThreshold,
+          }),
+        );
+
         try {
           const result = await notifier.sendQibThresholdAlert(
             {

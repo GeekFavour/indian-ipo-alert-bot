@@ -113,7 +113,7 @@ export function parseRuntimeConfig(env: Env): RuntimeConfig {
 
   const timeZone = asNonEmptyString(env.TIMEZONE) ?? 'Asia/Kolkata';
   const dryRun = env.WHATSAPP_DRY_RUN !== 'false';
-  const whatsappApiVersion = asNonEmptyString(env.WHATSAPP_API_VERSION) ?? 'v21.0';
+  const whatsappApiVersion = asNonEmptyString(env.WHATSAPP_API_VERSION) ?? 'v25.0';
   const whatsappTemplateLang = asNonEmptyString(env.WHATSAPP_TEMPLATE_LANG) ?? 'en';
 
   return {

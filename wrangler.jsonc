@@ -20,7 +20,7 @@
     "MAX_DATA_AGE_MINUTES": "30",
     "TIMEZONE": "Asia/Kolkata",
     "WHATSAPP_DRY_RUN": "true",
-    "WHATSAPP_API_VERSION": "v21.0"
+    "WHATSAPP_API_VERSION": "v25.0"
   },
   "d1_databases": [
     {
