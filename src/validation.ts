@@ -38,12 +38,16 @@ export interface Env {
   WHATSAPP_DRY_RUN?: string;
   WHATSAPP_API_VERSION?: string;
   WHATSAPP_TEMPLATE_LANG?: string;
+  TELEGRAM_ENABLED?: string;
+  TELEGRAM_DRY_RUN?: string;
   // Secrets (configured via `wrangler secret put`, never in wrangler.jsonc)
   WHATSAPP_ACCESS_TOKEN?: string;
   WHATSAPP_PHONE_NUMBER_ID?: string;
   WHATSAPP_RECIPIENT_NUMBER?: string;
   WHATSAPP_TEMPLATE_NAME?: string;
   WHATSAPP_BUSINESS_ACCOUNT_ID?: string;
+  TELEGRAM_BOT_TOKEN?: string;
+  TELEGRAM_CHAT_ID?: string;
   ADMIN_TRIGGER_TOKEN?: string;
 }
 
@@ -54,6 +58,8 @@ export interface RuntimeConfig {
   dryRun: boolean;
   whatsappApiVersion: string;
   whatsappTemplateLang: string;
+  telegramEnabled: boolean;
+  telegramDryRun: boolean;
 }
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -115,6 +121,8 @@ export function parseRuntimeConfig(env: Env): RuntimeConfig {
   const dryRun = env.WHATSAPP_DRY_RUN !== 'false';
   const whatsappApiVersion = asNonEmptyString(env.WHATSAPP_API_VERSION) ?? 'v25.0';
   const whatsappTemplateLang = asNonEmptyString(env.WHATSAPP_TEMPLATE_LANG) ?? 'en';
+  const telegramEnabled = env.TELEGRAM_ENABLED === 'true';
+  const telegramDryRun = env.TELEGRAM_DRY_RUN !== 'false';
 
   return {
     qibThreshold,
@@ -123,6 +131,8 @@ export function parseRuntimeConfig(env: Env): RuntimeConfig {
     dryRun,
     whatsappApiVersion,
     whatsappTemplateLang,
+    telegramEnabled,
+    telegramDryRun,
   };
 }
 

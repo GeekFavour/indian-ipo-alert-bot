@@ -53,6 +53,17 @@ describe('Phase 2 audit scenarios: staleness, inconsistent figures, and dual sna
     const { db } = createTestD1Database();
     const env = makeEnv(db);
     const notifier = new SpyNotifier();
+    const now = new Date();
+    const todayIst = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(now);
+    const onePmIso = `${todayIst}T07:30:00.000Z`;
+    const threePmIso = `${todayIst}T09:30:00.000Z`;
+    const snap1Iso = `${todayIst}T07:26:00.000Z`;
+    const snap2Iso = `${todayIst}T09:26:00.000Z`;
 
     const ipo: IpoCatalogItem = {
       ipoId: 'dual-snap-ipo',
@@ -61,8 +72,8 @@ describe('Phase 2 audit scenarios: staleness, inconsistent figures, and dual sna
       issueCategory: 'mainboard',
       offerType: 'ipo',
       stage: 'open',
-      openingDate: '2026-12-16',
-      closingDate: '2026-12-18',
+      openingDate: todayIst,
+      closingDate: todayIst,
       priceBand: '300.00 - 315.00',
     };
 
@@ -76,7 +87,7 @@ describe('Phase 2 audit scenarios: staleness, inconsistent figures, and dual sna
     let qib = 42.1;
     const subscriptionProvider: SubscriptionDataProvider = {
       name: 'mock',
-      async fetchSubscription(item, now = new Date()): Promise<SubscriptionMetrics> {
+      async fetchSubscription(item, currentNow = new Date()): Promise<SubscriptionMetrics> {
         return {
           ipoId: item.ipoId,
           symbol: item.symbol,
@@ -89,7 +100,7 @@ describe('Phase 2 audit scenarios: staleness, inconsistent figures, and dual sna
           basis: 'exact',
           subscriptionPending: false,
           dataSource: 'ipos.markets (nse)',
-          retrievedAt: new Date(now.getTime() - 4 * 60_000).toISOString(),
+          retrievedAt: new Date(currentNow.getTime() - 4 * 60_000).toISOString(),
         };
       },
     };
@@ -98,7 +109,7 @@ describe('Phase 2 audit scenarios: staleness, inconsistent figures, and dual sna
       catalogProvider,
       subscriptionProvider,
       notifier,
-      now: new Date('2026-12-18T07:30:00Z'), // 1 PM IST
+      now: new Date(onePmIso), // 1 PM IST
     });
 
     qib = 114.8;
@@ -106,7 +117,7 @@ describe('Phase 2 audit scenarios: staleness, inconsistent figures, and dual sna
       catalogProvider,
       subscriptionProvider,
       notifier,
-      now: new Date('2026-12-18T09:30:00Z'), // 3 PM IST
+      now: new Date(threePmIso), // 3 PM IST
     });
 
     expect(notifier.payloads).toHaveLength(1);
@@ -127,11 +138,11 @@ describe('Phase 2 audit scenarios: staleness, inconsistent figures, and dual sna
     expect(body.ipos[0]?.snapshots).toEqual([
       expect.objectContaining({
         qibMultiple: 42.1,
-        retrievedAt: '2026-12-18T07:26:00.000Z',
+        retrievedAt: snap1Iso,
       }),
       expect.objectContaining({
         qibMultiple: 114.8,
-        retrievedAt: '2026-12-18T09:26:00.000Z',
+        retrievedAt: snap2Iso,
       }),
     ]);
   });

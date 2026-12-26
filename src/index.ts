@@ -6,6 +6,7 @@ import {
 } from './filters.js';
 import { getWhatsAppPublicStatus } from './notification.js';
 import { runIpoAlertCycle } from './scheduler.js';
+import { getTelegramPublicStatus } from './telegram.js';
 import { Env, asNonEmptyString, isValidIpoSlug, parseRuntimeConfig } from './validation.js';
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -118,6 +119,7 @@ export default {
           scheduleCron: '30 7,9 * * *',
           nextScheduledIst: getNextScheduledExecutionIst(now, config.timeZone),
           whatsappStatus: getWhatsAppPublicStatus(env, config),
+          telegramStatus: getTelegramPublicStatus(env, config),
           summary: {
             activeMainboardCount: data.activeIpos.length,
             closingTodayCount: data.todaysClosingIpos.length,

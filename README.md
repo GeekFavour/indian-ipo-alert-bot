@@ -20,8 +20,10 @@ Cloudflare Worker (src/index.ts -> src/scheduler.ts)
   ├── 2. Filter Mainboard IPOs & IST closing date (src/filters.ts, Asia/Kolkata)
   ├── 3. Fetch category-wise subscription (src/subscription-provider.ts -> /api/v1/subscription)
   ├── 4. Validate schema, numeric QIB multiple & <= 30-min freshness (src/validation.ts)
-  ├── 5. Persist IPOs, snapshots, execution_logs & atomic idempotency (Cloudflare D1)
-  └── 6. Send WhatsApp template alert if QIB >= 100x on closing day (src/notification.ts)
+  ├── 5. Persist IPOs, snapshots, execution_logs & per-channel idempotency (Cloudflare D1)
+  └── 6. Send independent alerts / dry-run logs if QIB >= 100x on closing day:
+      ├── WhatsApp Cloud API (src/notification.ts)
+      └── Telegram Bot API (src/telegram.ts)
 
 Browser / Client
         │
@@ -66,10 +68,10 @@ To change the schedule, update `triggers.crons` in `wrangler.jsonc` (in UTC) and
 
 Migrations live in `migrations/`:
 
-- `0001_initial_schema.sql`, `0002_dashboard_fields.sql`, and `0003_snapshot_dedup.sql`:
+- `0001_initial_schema.sql`, `0002_dashboard_fields.sql`, `0003_snapshot_dedup.sql`, and `0004_notification_channels.sql`:
   - `ipos`: `ipo_id` (PK), `symbol`, `company_name`, `issue_category`, `opening_date`, `closing_date`, `last_updated`, `price_band`, `issue_status`.
   - `subscription_snapshots`: `id` (PK), `ipo_id` (FK), `qib_subscription`, `nii_subscription`, `retail_subscription`, `overall_subscription`, `data_source`, `retrieved_at`, `created_at`, `UNIQUE(ipo_id, retrieved_at)`.
-  - `notifications`: `id` (PK), `ipo_id` (FK), `threshold`, `notification_status` (`PENDING` | `SENT` | `DRY_RUN` | `FAILED`), `sent_at`, `whatsapp_message_id`, `error_message`, `UNIQUE(ipo_id, threshold)` for atomic database-backed idempotency.
+  - `notifications`: `id` (PK), `ipo_id` (FK), `threshold`, `channel` (`whatsapp` | `telegram`), `notification_status` (`PENDING` | `SENT` | `DRY_RUN` | `FAILED`), `sent_at`, `whatsapp_message_id`, `external_message_id`, `error_message`, `UNIQUE(ipo_id, threshold, channel)` for independent per-channel atomic idempotency.
   - `execution_logs`: `execution_id` (PK), `execution_timestamp`, `execution_type` (`1PM_IST` | `3PM_IST` | `MANUAL` | `OTHER_CRON`), `ipos_evaluated`, `alerts_sent`, `execution_status`, `error_details`.
 
 ---
@@ -103,6 +105,8 @@ Non-secret configuration (`wrangler.jsonc` `vars`):
 | `TIMEZONE` | `"Asia/Kolkata"` | Target timezone for IPO closing-date checks & display |
 | `WHATSAPP_DRY_RUN` | `"true"` | Set `"false"` only after WhatsApp credentials & template are verified |
 | `WHATSAPP_API_VERSION` | `"v25.0"` | Meta Graph API version |
+| `TELEGRAM_ENABLED` | `"true"` | Enable or disable Telegram notification channel |
+| `TELEGRAM_DRY_RUN` | `"true"` | Set `"false"` only after Telegram BotFather token & chat ID are verified |
 
 Worker Secrets (configured exclusively via `npx wrangler secret put <NAME>`, never committed to Git or `wrangler.jsonc`):
 
@@ -112,6 +116,8 @@ Worker Secrets (configured exclusively via `npx wrangler secret put <NAME>`, nev
 - `WHATSAPP_RECIPIENT_NUMBER` — Recipient personal WhatsApp number in E.164 digits without `+` (e.g. `9198XXXXXXXX`).
 - `WHATSAPP_TEMPLATE_NAME` — Approved Meta utility template name.
 - `WHATSAPP_BUSINESS_ACCOUNT_ID` — Optional WABA ID if needed for Meta management.
+- `TELEGRAM_BOT_TOKEN` — Telegram Bot API token obtained from `@BotFather`.
+- `TELEGRAM_CHAT_ID` — Numeric personal Telegram Chat ID.
 
 ---
 

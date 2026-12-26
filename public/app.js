@@ -51,6 +51,19 @@
           ? 'pill-warn'
           : '');
 
+    const tgEl = document.getElementById('ctrlTelegram');
+    if (tgEl) {
+      const tgStatus = data.telegramStatus || 'Disabled';
+      tgEl.textContent = `Telegram: ${tgStatus}`;
+      tgEl.className =
+        'pill ' +
+        (tgStatus === 'Configured'
+          ? 'pill-ok'
+          : tgStatus === 'Dry Run'
+            ? 'pill-warn'
+            : '');
+    }
+
     const lastRetrievalIst = data.summary.lastDataRetrievalIst;
     document.getElementById('freshnessText').textContent = lastRetrievalIst
       ? `Latest available data — last updated at ${lastRetrievalIst}`

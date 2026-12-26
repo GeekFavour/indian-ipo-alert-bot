@@ -1,4 +1,4 @@
-import { AlertDatabase, ExecutionStatus } from './database.js';
+import { AlertDatabase, ExecutionStatus, NotificationChannel } from './database.js';
 import {
   ExecutionType,
   classifyExecutionType,
@@ -9,17 +9,19 @@ import {
   isSubscriptionDataFresh,
 } from './filters.js';
 import { IpoCatalogProvider, IposMarketsCatalogProvider } from './ipo-provider.js';
-import { AlertNotifier, WhatsAppNotifier } from './notification.js';
+import { AlertNotifier, AlertPayload, WhatsAppNotifier } from './notification.js';
 import {
   IposMarketsSubscriptionProvider,
   SubscriptionDataProvider,
 } from './subscription-provider.js';
+import { TelegramNotifier } from './telegram.js';
 import { Env, parseRuntimeConfig } from './validation.js';
 
 export interface SchedulerDependencies {
   catalogProvider?: IpoCatalogProvider;
   subscriptionProvider?: SubscriptionDataProvider;
   notifier?: AlertNotifier;
+  telegramNotifier?: AlertNotifier;
   now?: Date;
   isManual?: boolean;
 }
@@ -32,9 +34,75 @@ export interface ExecutionSummary {
   iposEvaluated: number;
   activeSnapshotsRecorded: number;
   alertsSent: number;
+  channelAlerts: {
+    whatsapp: number;
+    telegram: number;
+  };
   duplicatesSuppressed: number;
   executionStatus: ExecutionStatus;
   errorDetails: string | null;
+}
+
+async function dispatchChannelAlert(
+  db: AlertDatabase,
+  channel: NotificationChannel,
+  channelNotifier: AlertNotifier,
+  payload: AlertPayload,
+  now: Date,
+): Promise<'sent' | 'duplicate' | 'failed'> {
+  const nowIso = now.toISOString();
+  const slotId = await db.claimNotificationSlot(
+    payload.ipoId,
+    payload.threshold,
+    nowIso,
+    channel,
+  );
+
+  if (slotId === null) {
+    console.log(
+      JSON.stringify({
+        event: 'duplicate_alert_suppressed',
+        channel,
+        ipoId: payload.ipoId,
+        threshold: payload.threshold,
+      }),
+    );
+    return 'duplicate';
+  }
+
+  console.log(
+    JSON.stringify({
+      event: `${channel}_queued`,
+      ipoId: payload.ipoId,
+      slotId,
+      threshold: payload.threshold,
+    }),
+  );
+
+  try {
+    const result = await channelNotifier.sendQibThresholdAlert(payload, now);
+    await db.completeNotificationSlot(
+      slotId,
+      result.status,
+      result.sentAt,
+      result.messageId,
+      null,
+      channel,
+    );
+    return 'sent';
+  } catch (notifyErr) {
+    const errMsg =
+      notifyErr instanceof Error ? notifyErr.message : 'Notification send failed';
+    await db.completeNotificationSlot(
+      slotId,
+      'FAILED',
+      nowIso,
+      null,
+      errMsg,
+      channel,
+    );
+    throw new Error(`[${channel}] ${errMsg}`);
+  }
 }
 
 export async function runIpoAlertCycle(
@@ -56,10 +124,14 @@ export async function runIpoAlertCycle(
   const subscriptionProvider =
     deps?.subscriptionProvider ?? new IposMarketsSubscriptionProvider();
   const notifier = deps?.notifier ?? new WhatsAppNotifier(env, config);
+  const telegramNotifier =
+    deps?.telegramNotifier ?? new TelegramNotifier(env, config);
 
   let iposEvaluated = 0;
   let activeSnapshotsRecorded = 0;
   let alertsSent = 0;
+  let whatsappAlertsSent = 0;
+  let telegramAlertsSent = 0;
   let duplicatesSuppressed = 0;
   const errors: string[] = [];
 
@@ -86,6 +158,7 @@ export async function runIpoAlertCycle(
         iposEvaluated: 0,
         activeSnapshotsRecorded: 0,
         alertsSent: 0,
+        channelAlerts: { whatsapp: 0, telegram: 0 },
         duplicatesSuppressed: 0,
         executionStatus: 'SUCCESS',
         errorDetails: null,
@@ -157,63 +230,72 @@ export async function runIpoAlertCycle(
           continue;
         }
 
-        const slotId = await db.claimNotificationSlot(
-          ipo.ipoId,
-          config.qibThreshold,
-          nowIso,
-        );
+        const alertPayload: AlertPayload = {
+          ipoId: ipo.ipoId,
+          companyName: ipo.companyName,
+          closingDate: ipo.closingDate,
+          qibMultiple: decision.qibMultiple,
+          niiMultiple: metrics.niiMultiple,
+          retailMultiple: metrics.retailMultiple,
+          overallMultiple: metrics.overallMultiple,
+          threshold: config.qibThreshold,
+          dataSource: metrics.dataSource,
+          retrievedAt: metrics.retrievedAt,
+        };
 
-        if (slotId === null) {
-          duplicatesSuppressed += 1;
-          console.log(
-            JSON.stringify({
-              event: 'duplicate_alert_suppressed',
-              ipoId: ipo.ipoId,
-              threshold: config.qibThreshold,
-            }),
-          );
-          continue;
-        }
-
-        console.log(
-          JSON.stringify({
-            event: 'whatsapp_queued',
-            ipoId: ipo.ipoId,
-            slotId,
-            threshold: config.qibThreshold,
-          }),
-        );
+        let anyChannelSent = false;
+        let allChannelsDuplicate = true;
 
         try {
-          const result = await notifier.sendQibThresholdAlert(
-            {
-              ipoId: ipo.ipoId,
-              companyName: ipo.companyName,
-              closingDate: ipo.closingDate,
-              qibMultiple: decision.qibMultiple,
-              niiMultiple: metrics.niiMultiple,
-              retailMultiple: metrics.retailMultiple,
-              overallMultiple: metrics.overallMultiple,
-              threshold: config.qibThreshold,
-              dataSource: metrics.dataSource,
-              retrievedAt: metrics.retrievedAt,
-            },
+          const waOutcome = await dispatchChannelAlert(
+            db,
+            'whatsapp',
+            notifier,
+            alertPayload,
             now,
           );
-
-          await db.completeNotificationSlot(
-            slotId,
-            result.status,
-            result.sentAt,
-            result.messageId,
-            null,
+          if (waOutcome === 'sent') {
+            whatsappAlertsSent += 1;
+            anyChannelSent = true;
+            allChannelsDuplicate = false;
+          } else if (waOutcome !== 'duplicate') {
+            allChannelsDuplicate = false;
+          }
+        } catch (waErr) {
+          allChannelsDuplicate = false;
+          errors.push(
+            `${ipo.ipoId}: ${waErr instanceof Error ? waErr.message : 'WhatsApp error'}`,
           );
+        }
+
+        if (config.telegramEnabled) {
+          try {
+            const tgOutcome = await dispatchChannelAlert(
+              db,
+              'telegram',
+              telegramNotifier,
+              alertPayload,
+              now,
+            );
+            if (tgOutcome === 'sent') {
+              telegramAlertsSent += 1;
+              anyChannelSent = true;
+              allChannelsDuplicate = false;
+            } else if (tgOutcome !== 'duplicate') {
+              allChannelsDuplicate = false;
+            }
+          } catch (tgErr) {
+            allChannelsDuplicate = false;
+            errors.push(
+              `${ipo.ipoId}: ${tgErr instanceof Error ? tgErr.message : 'Telegram error'}`,
+            );
+          }
+        }
+
+        if (anyChannelSent) {
           alertsSent += 1;
-        } catch (notifyErr) {
-          const errMsg =
-            notifyErr instanceof Error ? notifyErr.message : 'Notification send failed';
-          await db.completeNotificationSlot(slotId, 'FAILED', nowIso, null, errMsg);
-          errors.push(`${ipo.ipoId}: ${errMsg}`);
+        } else if (allChannelsDuplicate) {
+          duplicatesSuppressed += 1;
         }
       } catch (ipoErr) {
         const errMsg = ipoErr instanceof Error ? ipoErr.message : 'IPO processing error';
@@ -282,6 +364,10 @@ export async function runIpoAlertCycle(
       iposEvaluated,
       activeSnapshotsRecorded,
       alertsSent,
+      channelAlerts: {
+        whatsapp: whatsappAlertsSent,
+        telegram: telegramAlertsSent,
+      },
       duplicatesSuppressed,
       executionStatus,
       errorDetails,
@@ -308,6 +394,10 @@ export async function runIpoAlertCycle(
       iposEvaluated,
       activeSnapshotsRecorded,
       alertsSent,
+      channelAlerts: {
+        whatsapp: whatsappAlertsSent,
+        telegram: telegramAlertsSent,
+      },
       duplicatesSuppressed,
       executionStatus: 'FAILED',
       errorDetails: errMsg,

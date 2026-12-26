@@ -2,6 +2,7 @@ import { ExecutionType, formatIstTimestamp } from './filters.js';
 import { IpoCatalogItem, SubscriptionMetrics } from './validation.js';
 
 export type NotificationStatus = 'PENDING' | 'SENT' | 'DRY_RUN' | 'FAILED';
+export type NotificationChannel = 'whatsapp' | 'telegram';
 export type ExecutionStatus = 'SUCCESS' | 'PARTIAL_FAILURE' | 'FAILED';
 
 export interface ExecutionLogRecord {
@@ -30,6 +31,7 @@ export interface DashboardIpoRow {
   lastUpdatedAt: string | null;
   lastUpdatedIst: string | null;
   notificationStatus: string | null;
+  telegramNotificationStatus: string | null;
   thresholdCrossed: boolean;
 }
 
@@ -67,7 +69,12 @@ export interface HistoricalIpoSeries {
 export function sanitizePublicError(rawError: string | null): string | null {
   if (!rawError) return null;
   const lower = rawError.toLowerCase();
-  if (lower.includes('whatsapp') || lower.includes('graph.facebook.com')) {
+  if (
+    lower.includes('whatsapp') ||
+    lower.includes('graph.facebook.com') ||
+    lower.includes('telegram') ||
+    lower.includes('api.telegram.org')
+  ) {
     return 'Notification delivery error';
   }
   if (lower.includes('stale') || lower.includes('qib') || lower.includes('pending')) {
@@ -94,6 +101,7 @@ interface RawDashboardJoinedRow {
   dataSource: string | null;
   lastUpdatedAt: string | null;
   notificationStatus: string | null;
+  telegramNotificationStatus: string | null;
 }
 
 interface RawHistoricalJoinedRow {
@@ -211,28 +219,29 @@ export class AlertDatabase {
   }
 
   /**
-   * Atomically claims an idempotency slot for (ipo_id, threshold).
+   * Atomically claims an idempotency slot for (ipo_id, threshold, channel).
    * Returns the row id if this run is authorized to send the alert, or null if
-   * a notification was already sent/dry-run/in-flight for this IPO & threshold.
+   * a notification was already sent/dry-run/in-flight for this IPO, threshold & channel.
    */
   async claimNotificationSlot(
     ipoId: string,
     threshold: number,
     claimedAtIso: string,
+    channel: NotificationChannel = 'whatsapp',
   ): Promise<number | null> {
     const row = await this.db
       .prepare(
         `INSERT INTO notifications (
-          ipo_id, threshold, notification_status, sent_at
-        ) VALUES (?1, ?2, 'PENDING', ?3)
-        ON CONFLICT(ipo_id, threshold) DO UPDATE SET
+          ipo_id, threshold, channel, notification_status, sent_at
+        ) VALUES (?1, ?2, ?3, 'PENDING', ?4)
+        ON CONFLICT(ipo_id, threshold, channel) DO UPDATE SET
           notification_status = 'PENDING',
           sent_at = excluded.sent_at,
           error_message = NULL
         WHERE notifications.notification_status = 'FAILED'
         RETURNING id`,
       )
-      .bind(ipoId, threshold, claimedAtIso)
+      .bind(ipoId, threshold, channel, claimedAtIso)
       .first<{ id: number }>();
 
     return row ? row.id : null;
@@ -242,19 +251,22 @@ export class AlertDatabase {
     id: number,
     status: Exclude<NotificationStatus, 'PENDING'>,
     sentAtIso: string,
-    whatsappMessageId: string | null,
+    externalMessageId: string | null,
     errorMessage: string | null,
+    channel: NotificationChannel = 'whatsapp',
   ): Promise<void> {
+    const whatsappMsgId = channel === 'whatsapp' ? externalMessageId : null;
     await this.db
       .prepare(
         `UPDATE notifications
          SET notification_status = ?1,
              sent_at = ?2,
-             whatsapp_message_id = ?3,
-             error_message = ?4
-         WHERE id = ?5`,
+             whatsapp_message_id = COALESCE(?3, whatsapp_message_id),
+             external_message_id = ?4,
+             error_message = ?5
+         WHERE id = ?6`,
       )
-      .bind(status, sentAtIso, whatsappMessageId, errorMessage, id)
+      .bind(status, sentAtIso, whatsappMsgId, externalMessageId, errorMessage, id)
       .run();
   }
 
@@ -324,6 +336,7 @@ export class AlertDatabase {
         ? formatIstTimestamp(row.lastUpdatedAt, timeZone)
         : null,
       notificationStatus: row.notificationStatus,
+      telegramNotificationStatus: row.telegramNotificationStatus,
       thresholdCrossed: qib !== null && qib >= qibThreshold,
     };
   }
@@ -369,12 +382,15 @@ export class AlertDatabase {
         s.overall_subscription AS overallMultiple,
         s.data_source AS dataSource,
         s.retrieved_at AS lastUpdatedAt,
-        n.notification_status AS notificationStatus
+        nw.notification_status AS notificationStatus,
+        nt.notification_status AS telegramNotificationStatus
       FROM ipos i
       LEFT JOIN latest_snapshots s
         ON s.ipo_id = i.ipo_id AND s.rn = 1
-      LEFT JOIN notifications n
-        ON n.ipo_id = i.ipo_id AND n.threshold = ?1
+      LEFT JOIN notifications nw
+        ON nw.ipo_id = i.ipo_id AND nw.threshold = ?1 AND nw.channel = 'whatsapp'
+      LEFT JOIN notifications nt
+        ON nt.ipo_id = i.ipo_id AND nt.threshold = ?1 AND nt.channel = 'telegram'
       WHERE i.issue_category = 'mainboard'
         AND (i.closing_date = ?2 OR (i.issue_status = 'open' AND i.closing_date >= ?2))
       ORDER BY i.closing_date ASC, i.company_name ASC
