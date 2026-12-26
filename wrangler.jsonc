@@ -22,7 +22,7 @@
     "WHATSAPP_DRY_RUN": "true",
     "WHATSAPP_API_VERSION": "v25.0",
     "TELEGRAM_ENABLED": "true",
-    "TELEGRAM_DRY_RUN": "true"
+    "TELEGRAM_DRY_RUN": "false"
   },
   "d1_databases": [
     {
